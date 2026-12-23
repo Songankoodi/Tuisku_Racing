@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Extract project
         run: |
-          unzip -oq Tuisku_Racing_Android_V0102.zip
+          unzip -oq Tuisku_Racing_Android_V0103.zip
           cp -r TuiskuRacingAndroid/. .
           grep -F 'versionName "0.10.2"' app/build.gradle
           grep -F 'versionCode = Integer.parseInt' app/build.gradle

@@ -1,46 +1,69 @@
 name: Tuisku Racing APK
-
 on:
   workflow_dispatch:
   push:
     branches: [main]
-
 permissions:
   contents: read
-
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - name: Extract project
         run: |
-          if [ ! -f settings.gradle ]; then
-            unzip -q Tuisku_Racing_Android_V081.zip
-            cp -r TuiskuRacingAndroid/. .
-          fi
-
+          unzip -q Tuisku_Racing_Android_V081.zip
+          cp -r TuiskuRacingAndroid/. .
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
       - name: Android SDK
         run: |
           export ANDROID_HOME=/usr/local/lib/android/sdk
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
-
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-
+      - name: Restore permanent test signing key
+        env:
+          KEY_B64: ${{ secrets.TUISKU_TEST_KEY }}
+        run: |
+          test -n "$KEY_B64" || { echo 'Missing TUISKU_TEST_KEY secret'; exit 1; }
+          umask 077
+          KEYSTORE="$RUNNER_TEMP/tuisku.jks"
+          printf '%s' "$KEY_B64" | base64 -d > "$KEYSTORE"
+          keytool -list -keystore "$KEYSTORE" -storepass android -alias androiddebugkey
+          echo "TUISKU_KEYSTORE=$KEYSTORE" >> "$GITHUB_ENV"
+          echo "TUISKU_VERSION_CODE=$((1000 + GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))" >> "$GITHUB_ENV"
+      - name: Fix Gradle version code
+        run: |
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          p = Path("app/build.gradle")
+          s = p.read_text()
+          old = 'versionCode (System.getenv("TUISKU_VERSION_CODE") ?: "9").toInteger()'
+          assert old in s, "Unexpected build.gradle content"
+          p.write_text(s.replace(old, 'versionCode = Integer.parseInt(System.getenv("TUISKU_VERSION_CODE") ?: "9")'))
+          PYCODE
       - name: Build APK
-        run: gradle --no-daemon assembleDebug
-
+        run: |
+          gradle --no-daemon assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk Tuisku_Racing_V0.8.1.apk
+      - name: Verify APK signature and identity
+        run: |
+          APK=Tuisku_Racing_V0.8.1.apk
+          TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          "$TOOLS/apksigner" verify --print-certs "$APK" | tee "$RUNNER_TEMP/apk-cert.txt"
+          EXPECTED=$(keytool -exportcert -keystore "$TUISKU_KEYSTORE" -storepass android -alias androiddebugkey | sha256sum | cut -d' ' -f1)
+          ACTUAL=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/apk-cert.txt")
+          test "$EXPECTED" = "$ACTUAL"
+          "$TOOLS/aapt" dump badging "$APK" > "$RUNNER_TEMP/badging.txt"
+          head -n 1 "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='fi.tuiskuracing.game' versionCode='$TUISKU_VERSION_CODE'" "$RUNNER_TEMP/badging.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: Tuisku-Racing-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Tuisku_Racing_V0.8.1
+          path: Tuisku_Racing_V0.8.1.apk
           if-no-files-found: error

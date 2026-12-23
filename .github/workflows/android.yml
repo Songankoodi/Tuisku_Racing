@@ -12,9 +12,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Extract project
         run: |
-          unzip -oq Tuisku_Racing_Android_V0103.zip
+          unzip -oq Tuisku_Racing_Android_V0104.zip
           cp -r TuiskuRacingAndroid/. .
-          grep -F 'versionName "0.10.3"' app/build.gradle
+          grep -F 'versionName "0.10.4"' app/build.gradle
           grep -F 'versionCode = Integer.parseInt' app/build.gradle
       - uses: actions/setup-java@v4
         with:
@@ -56,6 +56,6 @@ jobs:
           grep -F "package: name='fi.tuiskuracing.game' versionCode='$TUISKU_VERSION_CODE'" "$RUNNER_TEMP/badging.txt"
       - uses: actions/upload-artifact@v4
         with:
-          name: Tuisku_Racing_V0.10.2
-          path: Tuisku_Racing_V0.10.2.apk
+          name: Tuisku_Racing_V0.10.4
+          path: Tuisku_Racing_V0.10.4.apk
           if-no-files-found: error
